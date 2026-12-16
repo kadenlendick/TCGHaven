@@ -1,5 +1,5 @@
 import { nameScore } from "./numbers";
-import type { BriefCard, Candidate, SetInfo } from "./types";
+import type { BriefCard, Candidate, GameId, SetInfo } from "./types";
 
 export function setIdOf(cardId: string) {
   const cut = cardId.lastIndexOf("-");
@@ -13,7 +13,7 @@ export function setMatchesTotal(set: SetInfo | undefined, total: string) {
 }
 
 export function scoreNumberCandidates(
-  cards: (BriefCard & { set?: SetInfo })[],
+  cards: (BriefCard & { set?: SetInfo; game: GameId })[],
   printedTotal: string,
   ocrText: string,
 ): Candidate[] {
@@ -24,6 +24,7 @@ export function scoreNumberCandidates(
     if (!totalMatch && named < 0.6) continue;
     out.push({
       id: card.id,
+      game: card.game,
       name: card.name,
       number: card.number,
       image: card.image,
@@ -40,7 +41,7 @@ export function scoreNumberCandidates(
 // Name search comes back newest-first. Don't treat that order as confidence.
 // If we read a set total like /102, drop prints from other set sizes.
 export function scoreNameCandidates(
-  cards: (BriefCard & { set?: SetInfo })[],
+  cards: (BriefCard & { set?: SetInfo; game: GameId })[],
   ocrText: string,
   totals: string[],
 ): Candidate[] {
@@ -52,6 +53,7 @@ export function scoreNameCandidates(
     if (totals.length && !totalMatch) continue;
     out.push({
       id: card.id,
+      game: card.game,
       name: card.name,
       number: card.number,
       image: card.image,

@@ -1,9 +1,11 @@
 import { Pressable, View } from "react-native";
 import { binders } from "../lib/storage";
-import { color, radius, space } from "../lib/theme";
+import { radius, space } from "../lib/theme";
+import { usePalette } from "../lib/theme-context";
 import { Field, T } from "./ui";
 
 export function BinderPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const color = usePalette();
   const names = binders();
   return (
     <View style={{ gap: space.xs }}>

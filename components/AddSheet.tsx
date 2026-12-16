@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Modal, ScrollView, View } from "react-native";
 import { savePhoto } from "../lib/photos";
 import { addOwned } from "../lib/storage";
-import { color, radius, space } from "../lib/theme";
+import { radius, space } from "../lib/theme";
+import { usePalette } from "../lib/theme-context";
 import type { Card } from "../lib/types";
 import { BinderPicker } from "./BinderPicker";
 import { Button, CardImage, Field, IconButton, Row, Segmented, Stepper, T } from "./ui";
@@ -37,6 +38,7 @@ export function AddSheet({
   const [paid, setPaid] = useState("");
   const [binder, setBinder] = useState("");
   const [busy, setBusy] = useState(false);
+  const color = usePalette();
 
   useEffect(() => {
     if (!visible) return;
@@ -49,6 +51,7 @@ export function AddSheet({
     const gradeNumber = parseFloat(grade);
     const photoUri = photo ? (photo.startsWith("idb:") ? photo : await savePhoto(photo)) : undefined;
     addOwned({
+      game: card.game,
       card,
       printing: print || card.prices[0]?.key || "normal",
       condition,

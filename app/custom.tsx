@@ -40,6 +40,7 @@ export default function CustomScreen() {
     addOwned({
       card: {
         id: `custom-${Date.now().toString(36)}`,
+        game: "pokemon",
         name: name.trim(),
         number: number.trim(),
         setId: "custom",
@@ -47,6 +48,7 @@ export default function CustomScreen() {
         prices: [{ key: "custom", label: kind === "sealed" ? "Sealed" : "Custom", market: each, currency: "USD" }],
         fetchedAt: Date.now(),
       },
+      game: "pokemon",
       printing: "custom",
       condition: "NM",
       custom: kind,

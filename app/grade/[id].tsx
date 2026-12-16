@@ -10,7 +10,8 @@ import { money, priceFor, toUsd } from "../../lib/money";
 import { imageToolsAvailable, measureBorders, prepareCardPhoto } from "../../lib/crop";
 import { savePhoto, usePhoto } from "../../lib/photos";
 import { updateOwned, useStore } from "../../lib/storage";
-import { CARD_RATIO, color, radius, space } from "../../lib/theme";
+import { CARD_RATIO, radius, space } from "../../lib/theme";
+import { usePalette } from "../../lib/theme-context";
 import type { Borders } from "../../lib/edges";
 
 const FALLBACK: Borders = { l: 0.06, r: 0.06, t: 0.045, b: 0.045 };
@@ -29,6 +30,7 @@ function Guide({
   label: string;
   onMove: (value: number) => void;
 }) {
+  const color = usePalette();
   const posRef = useRef(pos);
   const moveRef = useRef(onMove);
   posRef.current = pos;
@@ -67,6 +69,7 @@ function Guide({
 }
 
 export default function GradeScreen() {
+  const color = usePalette();
   const { id } = useLocalSearchParams<{ id: string }>();
   const owned = useStore((s) => s.owned.find((item) => item.id === id));
   const settings = useStore((s) => s.settings);

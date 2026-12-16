@@ -15,19 +15,13 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
-import { imageUrl } from "../lib/tcgdex";
-import { CARD_RATIO, color, radius, space, type as textType } from "../lib/theme";
+import { imageUrl } from "../lib/cards";
+import { usePalette } from "../lib/theme-context";
+import { CARD_RATIO, light as color, radius, space, type as textType } from "../lib/theme";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 type Size = keyof typeof textType;
 type Tone = "up" | "down" | "accent" | "warning";
-
-const toneColor: Record<Tone, string> = {
-  up: color.success,
-  down: color.danger,
-  accent: color.accent,
-  warning: color.warning,
-};
 
 export function T({
   children,
@@ -48,6 +42,8 @@ export function T({
   style?: StyleProp<TextStyle>;
   lines?: number;
 }) {
+  const color = usePalette();
+  const toneColor = { up: color.success, down: color.danger, accent: color.accent, warning: color.warning };
   const ink = tone ? toneColor[tone] : muted ? color.textMuted : color.text;
   return (
     <Text numberOfLines={lines} style={[textType[size], { color: ink, textAlign: align }, weight ? { fontWeight: weight } : null, style]}>
@@ -67,6 +63,7 @@ export function Screen({
   edges?: Edge[];
   refresh?: ReactNode;
 }) {
+  const color = usePalette();
   const body = scroll ? (
     <ScrollView contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled" refreshControl={refresh as never}>
       {children}
@@ -75,7 +72,7 @@ export function Screen({
     <View style={[styles.scrollBody, { flex: 1 }]}>{children}</View>
   );
   return (
-    <SafeAreaView style={styles.screen} edges={edges}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: color.bg }]} edges={edges}>
       {body}
     </SafeAreaView>
   );
@@ -98,6 +95,7 @@ export function Button({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const color = usePalette();
   const background = { primary: color.accent, secondary: color.surface2, ghost: "transparent", danger: color.surface2 }[variant];
   const ink = { primary: color.onAccent, secondary: color.text, ghost: color.accent, danger: color.danger }[variant];
   const off = disabled || loading;
@@ -130,7 +128,8 @@ export function Button({
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+  const color = usePalette();
+  return <View style={[styles.card, { backgroundColor: color.surface, borderColor: color.border }, style]}>{children}</View>;
 }
 
 export function Row({ children, style, gap = space.sm }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number }) {
@@ -138,10 +137,11 @@ export function Row({ children, style, gap = space.sm }: { children: ReactNode; 
 }
 
 export function CardImage({ image, width, quality = "low" }: { image?: string; width: number; quality?: "low" | "high" }) {
+  const color = usePalette();
   const uri = imageUrl(image, quality);
   const height = width * CARD_RATIO;
   return (
-    <View style={[styles.cardImg, { width, height, borderRadius: Math.max(4, width * 0.05) }]}>
+    <View style={[styles.cardImg, { width, height, borderRadius: Math.max(4, width * 0.05), backgroundColor: color.surface2, borderWidth: 1, borderColor: color.border }]}>
       {uri ? (
         <Image source={{ uri }} style={{ width, height }} contentFit="cover" transition={150} accessibilityIgnoresInvertColors />
       ) : (
@@ -152,6 +152,7 @@ export function CardImage({ image, width, quality = "low" }: { image?: string; w
 }
 
 export function Field({ label, style, ...props }: { label?: string; style?: StyleProp<TextStyle> } & TextInputProps) {
+  const color = usePalette();
   return (
     <View style={{ gap: space.xxs }}>
       {label ? (
@@ -163,7 +164,7 @@ export function Field({ label, style, ...props }: { label?: string; style?: Styl
         placeholderTextColor={color.textMuted}
         selectionColor={color.accent}
         accessibilityLabel={label ?? props.placeholder}
-        style={[styles.input, props.multiline ? { minHeight: 88, textAlignVertical: "top", paddingVertical: space.sm } : null, style]}
+        style={[styles.input, { borderColor: color.borderInput, backgroundColor: color.surface, color: color.text }, props.multiline ? { minHeight: 88, textAlignVertical: "top", paddingVertical: space.sm } : null, style]}
         {...props}
       />
     </View>
@@ -181,6 +182,7 @@ export function Segmented<T extends string | number>({
   onChange: (value: T) => void;
   label?: string;
 }) {
+  const color = usePalette();
   return (
     <View style={{ gap: space.xxs }}>
       {label ? (
@@ -188,7 +190,7 @@ export function Segmented<T extends string | number>({
           {label}
         </T>
       ) : null}
-      <View style={styles.seg} accessibilityRole="radiogroup">
+      <View style={[styles.seg, { backgroundColor: color.surface2 }]} accessibilityRole="radiogroup">
         {options.map((option) => {
           const selected = option.value === value;
           return (
@@ -211,6 +213,7 @@ export function Segmented<T extends string | number>({
 }
 
 export function Stepper({ value, onChange, min = 1, label }: { value: number; onChange: (value: number) => void; min?: number; label?: string }) {
+  const color = usePalette();
   return (
     <View style={{ gap: space.xxs }}>
       {label ? (
@@ -224,14 +227,14 @@ export function Stepper({ value, onChange, min = 1, label }: { value: number; on
           accessibilityLabel="Decrease"
           disabled={value <= min}
           onPress={() => onChange(value - 1)}
-          style={[styles.stepBtn, value <= min && { opacity: 0.4 }]}
+          style={[styles.stepBtn, { backgroundColor: color.surface2 }, value <= min && { opacity: 0.4 }]}
         >
           <Ionicons name="remove" size={20} color={color.text} />
         </Pressable>
         <T size="lg" style={{ minWidth: 32 }} align="center">
           {value}
         </T>
-        <Pressable accessibilityRole="button" accessibilityLabel="Increase" onPress={() => onChange(value + 1)} style={styles.stepBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Increase" onPress={() => onChange(value + 1)} style={[styles.stepBtn, { backgroundColor: color.surface2 }]}>
           <Ionicons name="add" size={20} color={color.text} />
         </Pressable>
       </Row>
@@ -240,9 +243,10 @@ export function Stepper({ value, onChange, min = 1, label }: { value: number; on
 }
 
 export function Empty({ icon, title, body, action }: { icon: IconName; title: string; body: string; action?: ReactNode }) {
+  const color = usePalette();
   return (
     <View style={styles.empty}>
-      <View style={styles.emptyIcon}>
+      <View style={[styles.emptyIcon, { backgroundColor: color.surface2 }]}>
         <Ionicons name={icon} size={30} color={color.accent} />
       </View>
       <T size="lg" align="center">
@@ -257,6 +261,7 @@ export function Empty({ icon, title, body, action }: { icon: IconName; title: st
 }
 
 export function Change({ amount, percent, size = "sm" }: { amount?: string; percent: number; size?: Size }) {
+  const color = usePalette();
   if (Math.abs(percent) < 0.05) {
     return (
       <T size={size} muted>
@@ -286,6 +291,7 @@ export function Header({ title, right }: { title: string; right?: ReactNode }) {
 }
 
 export function IconButton({ icon, label, onPress, active }: { icon: IconName; label: string; onPress?: () => void; active?: boolean }) {
+  const color = usePalette();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8} style={styles.iconBtn}>
       <Ionicons name={icon} size={22} color={active ? color.accent : color.text} />
