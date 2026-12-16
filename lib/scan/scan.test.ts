@@ -19,10 +19,10 @@ test("finds a card on a dark background", () => {
   assert.ok(quad);
   const xs = quad!.map((p) => p.x * 160);
   const ys = quad!.map((p) => p.y * 220);
-  assert.ok(Math.min(...xs) < 40);
-  assert.ok(Math.max(...xs) > 120);
-  assert.ok(Math.min(...ys) < 40);
-  assert.ok(Math.max(...ys) > 170);
+  assert.ok(Math.abs(Math.min(...xs) - 30) <= 8);
+  assert.ok(Math.abs(Math.max(...xs) - 130) <= 8);
+  assert.ok(Math.abs(Math.min(...ys) - 28) <= 8);
+  assert.ok(Math.abs(Math.max(...ys) - 188) <= 8);
 });
 
 test("finds a dark card on a light table", () => {
@@ -30,8 +30,11 @@ test("finds a dark card on a light table", () => {
   const quad = detectQuad(gray, 180, 240);
   assert.ok(quad);
   const xs = quad!.map((p) => p.x * 180);
-  assert.ok(Math.min(...xs) < 50);
-  assert.ok(Math.max(...xs) > 130);
+  const ys = quad!.map((p) => p.y * 240);
+  assert.ok(Math.abs(Math.min(...xs) - 36) <= 8);
+  assert.ok(Math.abs(Math.max(...xs) - 144) <= 8);
+  assert.ok(Math.abs(Math.min(...ys) - 30) <= 8);
+  assert.ok(Math.abs(Math.max(...ys) - 200) <= 8);
 });
 
 test("locks after six steady frames and not on a name-only match", () => {

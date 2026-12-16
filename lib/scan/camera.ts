@@ -16,6 +16,7 @@ export class WebCardCamera implements CardCamera {
   private video: HTMLVideoElement | null = null;
   private stream: MediaStream | null = null;
   private host: HTMLElement | null = null;
+  private generation = 0;
 
   attach(host: HTMLElement) {
     this.host = host;
@@ -38,13 +39,19 @@ export class WebCardCamera implements CardCamera {
   async start(): Promise<CameraStart> {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return "missing";
     if (!window.isSecureContext && location.hostname !== "localhost") return "missing";
+    const generation = ++this.generation;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
       });
+      if (generation !== this.generation) {
+        stream.getTracks().forEach((track) => track.stop());
+        return "missing";
+      }
+      this.stream = stream;
       if (this.video) {
-        this.video.srcObject = this.stream;
+        this.video.srcObject = stream;
         await this.video.play();
       }
       return "live";
@@ -56,6 +63,7 @@ export class WebCardCamera implements CardCamera {
   }
 
   stop() {
+    this.generation += 1;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
     if (this.video) this.video.srcObject = null;

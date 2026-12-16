@@ -1,4 +1,4 @@
-import { cornerDelta, quadShape, type Quad } from "./quad";
+import { cornerDelta, quadShape, shapeInFrame, type Quad } from "./quad";
 
 export type Hint =
   | "Fit the whole card in the frame"
@@ -46,6 +46,7 @@ export type Tracker = {
   sawCardAt: number;
   cooldownUntil: number;
   nudgeAt: number;
+  held: boolean;
 };
 
 export function createTracker(now = 0): Tracker {
@@ -62,6 +63,7 @@ export function createTracker(now = 0): Tracker {
     sawCardAt: 0,
     cooldownUntil: 0,
     nudgeAt: now,
+    held: false,
   };
 }
 
@@ -85,6 +87,27 @@ function stable(prev: Quad, next: Quad, prevArea: number, area: number) {
 
 export function pushFrame(tracker: Tracker, frame: FrameInfo | null, now: number): Tracker {
   const next = { ...tracker };
+  if (next.held) {
+    if (!frame?.quad) {
+      next.missRun += 1;
+      if (next.missRun >= 4) {
+        next.held = false;
+        next.state = "searching";
+        next.display = null;
+        next.lastGood = null;
+        next.goodRun = 0;
+        next.searchingFor = now;
+        next.hint = "Fit the whole card in the frame";
+      }
+      return next;
+    }
+    next.missRun = 0;
+    next.display = frame.quad;
+    next.state = "found";
+    next.hint = "Swap in the next card";
+    next.goodRun = 0;
+    return next;
+  }
   if (!frame?.quad) {
     next.goodRun = 0;
     next.foundRun = 0;
@@ -132,7 +155,7 @@ export function pushFrame(tracker: Tracker, frame: FrameInfo | null, now: number
   return next;
 }
 
-export function frameFromQuad(quad: Quad | null, extra: Partial<FrameInfo> = {}): FrameInfo {
+export function frameFromQuad(quad: Quad | null, extra: Partial<FrameInfo> & { frameW?: number; frameH?: number } = {}): FrameInfo {
   if (!quad) {
     return {
       quad: null,
@@ -149,7 +172,7 @@ export function frameFromQuad(quad: Quad | null, extra: Partial<FrameInfo> = {})
       ...extra,
     };
   }
-  const shape = quadShape(quad);
+  const shape = extra.frameW && extra.frameH ? shapeInFrame(quad, extra.frameW, extra.frameH) : quadShape(quad);
   const touchesEdge = quad.some((p) => p.x < 0.02 || p.y < 0.02 || p.x > 0.98 || p.y > 0.98);
   return {
     quad,

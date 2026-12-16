@@ -36,6 +36,12 @@ export function orderQuad(points: Point[]): Quad | null {
   return ordered;
 }
 
+export function shapeInFrame(quad: Quad, frameW: number, frameH: number) {
+  const pixels = quad.map((point) => ({ x: point.x * frameW, y: point.y * frameH })) as Quad;
+  const shape = quadShape(pixels);
+  return { ...shape, area: shoelace(quad) };
+}
+
 export function quadShape(quad: Quad) {
   const [tl, tr, br, bl] = quad;
   const top = dist(tl, tr);

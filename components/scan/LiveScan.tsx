@@ -1,4 +1,5 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Polygon } from "react-native-svg";
@@ -6,7 +7,8 @@ import { catalogFor } from "../../lib/cards";
 import { money } from "../../lib/money";
 import { readCard } from "../../lib/ocr";
 import { pickImages } from "../../lib/files";
-import { addOwned, removeOwned, updateOwned, toggleWish } from "../../lib/storage";
+import { savePhoto } from "../../lib/photos";
+import { addOwned, getState, removeOwned, updateOwned, toggleWish } from "../../lib/storage";
 import { createCardCamera, type CardCamera } from "../../lib/scan/camera";
 import { matchLevel } from "../../lib/scan/confidence";
 import { createDetector, downscale, type CardDetector } from "../../lib/scan/detector";
@@ -61,6 +63,10 @@ export default function LiveScan() {
   const detectorRef = useRef<CardDetector | null>(null);
   const trackerRef = useRef(createTracker());
   const busy = useRef(false);
+  const focused = useRef(true);
+  const paused = useRef(false);
+  const starting = useRef(false);
+  const committing = useRef(false);
   const [gate, setGate] = useState<Gate>(preview ? "live" : "ask");
   const [mode, setMode] = useState<Mode>("single");
   const [tracker, setTracker] = useState<Tracker>(createTracker());
@@ -95,17 +101,34 @@ export default function LiveScan() {
   }, [preview]);
 
   useEffect(() => {
+    paused.current = review;
+  }, [review]);
+
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      if (gate === "live") void cameraRef.current?.start();
+      return () => {
+        focused.current = false;
+        cameraRef.current?.stop();
+      };
+    }, [gate]),
+  );
+
+  useEffect(() => {
     if (preview || gate !== "live") return;
     let stop = false;
     let timer = 0;
     const tick = async () => {
-      if (stop || busy.current) {
+      if (stop || !focused.current) return;
+      if (busy.current || paused.current) {
         timer = window.setTimeout(tick, 90);
         return;
       }
       const cam = cameraRef.current;
       const frame = await cam?.grabFrame(480);
-      if (!frame || stop) {
+      if (stop || !focused.current) return;
+      if (!frame) {
         timer = window.setTimeout(tick, 90);
         return;
       }
@@ -118,7 +141,8 @@ export default function LiveScan() {
         sharpness: stats?.sharpness,
         luma: stats?.luma,
         glare: stats?.glare,
-        area: quad ? quadShape(quad).area : 0,
+        frameW: small.width,
+        frameH: small.height,
       });
       if (quad) {
         const judged = judgeFrame(info);
@@ -131,9 +155,8 @@ export default function LiveScan() {
       setPhase(next.state);
       setHint(next.hint);
       setOutline(next.display);
-      if (next.state === "locked" && next.lastGood) {
-        busy.current = true;
-        trackerRef.current = { ...next, state: "searching", goodRun: 0, hint: mode === "batch" ? "Swap in the next card" : "Reading the card…" };
+      if (next.state === "locked" && next.lastGood && !trackerRef.current.held) {
+        trackerRef.current = { ...next, held: true, goodRun: 0, hint: mode === "batch" ? "Swap in the next card" : "Reading the card…" };
         void capture(next.lastGood);
       }
       timer = window.setTimeout(tick, 80);
@@ -146,19 +169,28 @@ export default function LiveScan() {
   }, [gate, preview, mode]);
 
   async function allow() {
+    if (starting.current) return;
+    starting.current = true;
     setHint("Starting camera…");
     const cam = cameraRef.current;
     const result = (await cam?.start()) ?? "missing";
+    starting.current = false;
+    if (!focused.current) {
+      cam?.stop();
+      return;
+    }
     setGate(result === "live" ? "live" : result);
     setTorchOk(!!cam?.torchSupported());
     if (result === "live") setHint("Fit the whole card in the frame");
   }
 
   async function capture(quad: Quad | null) {
+    if (busy.current) return;
+    busy.current = true;
     try {
       setWorking(mode === "single" ? "Reading the card…" : "");
       const cam = cameraRef.current;
-      const full = await cam?.grabFrame(1600);
+      const full = await cam?.grabFrame(8192);
       let photo = "";
       let note = "";
       if (full && quad) {
@@ -194,6 +226,7 @@ export default function LiveScan() {
         read: read.numbers.map((n) => `${n.number}/${n.total}`).join(", ") || read.nameLine,
         note,
       };
+      item.pick = level === "sure" ? 0 : -1;
       if (mode === "batch") {
         setBatch((rows) => [item, ...rows]);
         setHint("Swap in the next card");
@@ -203,14 +236,18 @@ export default function LiveScan() {
         setSheet(item);
       }
     } catch (error) {
-      setWorking((error as Error)?.message || "Scanner files failed to load. Check your connection and try again.");
+      setHint((error as Error)?.message || "Scanner files failed to load. Check your connection and try again.");
     } finally {
       busy.current = false;
       setWorking("");
     }
   }
 
-  function commitAdd(card: Card, item: BatchItem) {
+  async function commitAdd(card: Card, item: BatchItem) {
+    const photoUri = item.photo.startsWith("data:") ? await savePhoto(item.photo) : item.photo;
+    const previous = getState().owned.find(
+      (row) => row.card.id === card.id && row.printing === (item.printing || "normal") && row.condition === item.condition && !row.custom,
+    );
     const label = card.prices.find((price) => price.key === item.printing)?.label ?? item.printing;
     const result = addOwned({
       game: card.game,
@@ -219,7 +256,7 @@ export default function LiveScan() {
       condition: item.condition,
       qty: item.qty,
       cost: parseFloat(item.paid) || 0,
-      photoUri: item.photo,
+      photoUri,
     });
     setLastPrinting(item.printing);
     const text = result.merged
@@ -228,7 +265,7 @@ export default function LiveScan() {
     setToast({
       text,
       undo: () => {
-        if (result.merged) updateOwned(result.id, { qty: result.qty - item.qty });
+        if (result.merged && previous) updateOwned(result.id, { qty: previous.qty, cost: previous.cost });
         else removeOwned(result.id);
         setToast(null);
       },
@@ -239,21 +276,21 @@ export default function LiveScan() {
   }
 
   async function onUpload() {
+    if (busy.current) return;
     const [file] = await pickImages({ multiple: false });
     if (!file) return;
-    const bitmap = await createImageBitmap(file);
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-    const image = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-    const small = downscale(image, 320);
-    const quad = detectorRef.current ? await detectorRef.current.detect(small) : null;
     busy.current = true;
-    if (quad) {
-      const mapped = scaleQuad(quad, image.width, image.height);
-      const warped = warpToCard(image, mapped);
-      const photo = imageDataUrl(warped);
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+      const image = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      const small = downscale(image, 320);
+      const quad = detectorRef.current ? await detectorRef.current.detect(small) : null;
+      const photo = quad ? imageDataUrl(warpToCard(image, scaleQuad(quad, image.width, image.height))) : imageDataUrl(image);
+      const note = quad ? "" : "No edges found. Cropped to the frame.";
       const read = await readCard(photo);
       const candidates = await catalogFor("pokemon").identify(read);
       const level = matchLevel(candidates, read.numbers.length > 0);
@@ -264,18 +301,22 @@ export default function LiveScan() {
         photo,
         level,
         candidates,
-        pick: level === "unsure" || level === "none" ? -1 : 0,
+        pick: level === "sure" ? 0 : -1,
         printing: pickPrinting(card, lastPrinting),
         condition,
         qty,
         paid,
         read: read.numbers.map((n) => `${n.number}/${n.total}`).join(", ") || read.nameLine,
+        note,
       };
-      if (level === "sure" && card && mode === "single") commitAdd(card, item);
+      if (level === "sure" && card && mode === "single") await commitAdd(card, item);
       else if (mode === "batch") setBatch((rows) => [item, ...rows]);
       else setSheet(item);
+    } catch (error) {
+      setHint((error as Error)?.message || "Couldn't read that photo.");
+    } finally {
+      busy.current = false;
     }
-    busy.current = false;
   }
 
   const guideW = Math.min(width * 0.66, 258);
@@ -390,37 +431,59 @@ export default function LiveScan() {
           onClose={() => setReview(false)}
           onChange={setBatch}
           onCommit={async () => {
-            const ready = batch.filter((item) => item.pick >= 0 && item.candidates[item.pick]);
-            const added: { id: string; merged: boolean; prev: number; qty: number }[] = [];
-            for (const item of ready) {
-              const chosen = item.candidates[item.pick];
-              const card = await catalogFor(chosen.game).getCard(chosen.id);
-              if (!card) continue;
-              const result = addOwned({
-                game: card.game,
-                card,
-                printing: item.printing || "normal",
-                condition: item.condition,
-                qty: item.qty,
-                cost: parseFloat(item.paid) || 0,
-                photoUri: item.photo,
-              });
-              added.push({ id: result.id, merged: result.merged, prev: result.qty - item.qty, qty: item.qty });
-            }
-            setBatch((rows) => rows.filter((item) => item.pick < 0));
-            setReview(false);
-            const text = `Added ${added.length} cards to your collection`;
-            setToast({
-              text,
-              undo: () => {
-                for (const row of added) {
-                  if (row.merged) updateOwned(row.id, { qty: row.prev });
-                  else removeOwned(row.id);
+            if (committing.current) return;
+            committing.current = true;
+            paused.current = true;
+            try {
+              const snapshot = batch.filter((item) => item.pick >= 0 && item.candidates[item.pick]);
+              const looked: { item: BatchItem; card: Card | null }[] = [];
+              for (const item of snapshot) {
+                const chosen = item.candidates[item.pick];
+                try {
+                  looked.push({ item, card: await catalogFor(chosen.game).getCard(chosen.id) });
+                } catch {
+                  looked.push({ item, card: null });
                 }
-                setToast(null);
-              },
-            });
-            setTimeout(() => setToast(null), 5000);
+              }
+              const added: { id: string; merged: boolean; qty: number; cost: number }[] = [];
+              const done = new Set<string>();
+              for (const row of looked) {
+                if (!row.card) continue;
+                const photoUri = row.item.photo.startsWith("data:") ? await savePhoto(row.item.photo) : row.item.photo;
+                const printing = row.item.printing || "normal";
+                const previous = getState().owned.find(
+                  (owned) => owned.card.id === row.card!.id && owned.printing === printing && owned.condition === row.item.condition && !owned.custom,
+                );
+                const result = addOwned({
+                  game: row.card.game,
+                  card: row.card,
+                  printing,
+                  condition: row.item.condition,
+                  qty: row.item.qty,
+                  cost: parseFloat(row.item.paid) || 0,
+                  photoUri,
+                });
+                added.push({ id: result.id, merged: result.merged, qty: previous?.qty ?? 0, cost: previous?.cost ?? 0 });
+                done.add(row.item.id);
+              }
+              setBatch((rows) => rows.filter((item) => !done.has(item.id)));
+              setReview(false);
+              const text = `Added ${added.length} cards to your collection`;
+              setToast({
+                text,
+                undo: () => {
+                  for (const row of added) {
+                    if (row.merged) updateOwned(row.id, { qty: row.qty, cost: row.cost });
+                    else removeOwned(row.id);
+                  }
+                  setToast(null);
+                },
+              });
+              setTimeout(() => setToast(null), 5000);
+            } finally {
+              committing.current = false;
+              paused.current = false;
+            }
           }}
         />
       ) : null}
@@ -519,7 +582,17 @@ function ResultSheet({ item, note, onClose, onChange, onAdd }: { item: BatchItem
   const [card, setCard] = useState<Card | null>(null);
   useEffect(() => {
     if (!chosen) return;
-    catalogFor(chosen.game).getCard(chosen.id).then(setCard);
+    let alive = true;
+    catalogFor(chosen.game).getCard(chosen.id).then((next) => {
+      if (!alive || !next) return;
+      setCard(next);
+      if (!next.prices.some((price) => price.key === item.printing)) {
+        onChange({ ...item, printing: next.prices[0]?.key ?? "normal" });
+      }
+    });
+    return () => {
+      alive = false;
+    };
   }, [chosen?.id]);
   const title = item.level === "likely" ? "Check this match" : item.level === "unsure" ? "Which card is it?" : item.level === "none" ? "Couldn't find this card" : "Match found";
   const alts = item.candidates.filter((_, index) => index !== item.pick).slice(0, 4);
@@ -647,24 +720,33 @@ function Tips({ onClose }: { onClose: () => void }) {
 }
 
 function Review({ items, onClose, onChange, onCommit }: { items: BatchItem[]; onClose: () => void; onChange: (items: BatchItem[]) => void; onCommit: () => void }) {
+  const ink = { color: "#0F1115" };
   const ready = items.filter((item) => item.pick >= 0).length;
   const needs = items.length - ready;
   return (
     <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#F6F7F9" }}>
       <Row style={{ padding: 16, justifyContent: "space-between" }}>
-        <Pressable onPress={onClose}><T>←</T></Pressable>
-        <T size="lg">Review scans</T>
-        <T size="sm" muted>{items.length}</T>
+        <Pressable onPress={onClose}><T style={ink}>←</T></Pressable>
+        <T size="lg" style={ink}>Review scans</T>
+        <T size="sm" style={ink}>{items.length}</T>
       </Row>
       <ScrollView contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16 }}>
         {items.map((item) => {
           const card = item.candidates[item.pick];
           return (
-            <View key={item.id} style={{ width: "47%", backgroundColor: "#fff", borderRadius: 12, padding: 8, borderWidth: item.pick < 0 ? 2 : 0, borderColor: "#B7791F" }}>
-              {card ? <CardImage image={card.image} width={140} /> : <T muted>Not found</T>}
-              <T size="sm" weight="700" lines={1}>{card?.name ?? "Need a pick"}</T>
-              <T size="xs" muted>{item.level === "none" ? "Not found" : item.level === "unsure" ? "Pick" : item.level === "likely" ? "Check" : "Sure"}</T>
-              <Pressable onPress={() => onChange(items.filter((row) => row.id !== item.id))}><T size="xs">Remove</T></Pressable>
+            <View key={item.id} style={{ width: "47%", backgroundColor: "#fff", borderRadius: 12, padding: 8, borderWidth: item.pick < 0 ? 2 : 0, borderColor: "#B7791F", gap: 4 }}>
+              {card ? <CardImage image={card.image} width={140} /> : <T style={ink}>Not found</T>}
+              <T size="sm" weight="700" lines={1} style={ink}>{card?.name ?? "Need a pick"}</T>
+              <T size="xs" style={ink}>{item.level === "none" ? "Not found" : item.level === "unsure" ? "Pick" : item.level === "likely" ? "Check" : "Sure"}</T>
+              {item.candidates.slice(0, 4).map((cand, index) => (
+                <Pressable key={cand.id} onPress={() => onChange(items.map((row) => (row.id === item.id ? { ...row, pick: index } : row)))}>
+                  <T size="xs" style={{ color: item.pick === index ? "#2457FF" : "#0F1115" }}>{cand.name}</T>
+                </Pressable>
+              ))}
+              <Pressable onPress={() => onChange(items.map((row) => (row.id === item.id ? { ...row, condition: CONDITIONS[(CONDITIONS.findIndex((c) => c.value === row.condition) + 1) % CONDITIONS.length].value } : row)))}>
+                <T size="xs" style={ink}>{item.condition}</T>
+              </Pressable>
+              <Pressable onPress={() => onChange(items.filter((row) => row.id !== item.id))}><T size="xs" style={{ color: "#D6334C" }}>Remove</T></Pressable>
             </View>
           );
         })}

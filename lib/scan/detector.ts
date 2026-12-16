@@ -6,9 +6,6 @@ export interface CardDetector {
   detect(image: ImageData): Promise<Quad | null>;
 }
 
-const OPENCV_URL = "https://docs.opencv.org/4.10.0/opencv.js";
-const BYTE_BUDGET = 1.5 * 1024 * 1024;
-
 class JsDetector implements CardDetector {
   readonly name = "js" as const;
   async detect(image: ImageData) {
@@ -48,30 +45,9 @@ function detectOffThread(gray: Float32Array, w: number, h: number, sat: Float32A
 }
 
 export async function createDetector(): Promise<CardDetector> {
-  try {
-    const head = await fetch(OPENCV_URL, { method: "HEAD", signal: AbortSignal.timeout(1200) });
-    const bytes = Number(head.headers.get("content-length") || "0");
-    if (bytes > 0 && bytes <= BYTE_BUDGET && typeof document !== "undefined") {
-      await new Promise<void>((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = OPENCV_URL;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error("opencv"));
-        document.head.appendChild(script);
-      });
-      if ((globalThis as { cv?: unknown }).cv) {
-        return {
-          name: "opencv",
-          async detect(image) {
-            const { gray, sat } = grayAndSat(image.data, image.width, image.height);
-            return detectQuad(gray, image.width, image.height, sat);
-          },
-        };
-      }
-    }
-  } catch {
-    // full opencv.js is over the phone budget, so the js detector runs instead
-  }
+  // The published opencv.js build is far over the phone budget, and loading it
+  // from a CDN would run third-party script in the app. The JS detector is the
+  // implementation; CardDetector is still the seam for a bundled OpenCV build.
   return new JsDetector();
 }
 

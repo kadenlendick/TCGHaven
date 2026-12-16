@@ -59,6 +59,10 @@ function stampWish(item: Wish): Wish {
   return { ...item, card, game: item.game || card.game || POKEMON };
 }
 
+export function migrateSaved(raw: unknown) {
+  return hydrate(raw);
+}
+
 function hydrate(raw: unknown): AppState {
   const next = { ...empty(), ...(raw && typeof raw === "object" ? (raw as AppState) : {}) };
   next.owned = Array.isArray(next.owned) ? next.owned.filter((item) => item && item.card && item.id).map(stampOwned) : [];
@@ -229,7 +233,10 @@ export function restoreJson(text: string) {
   return next.owned.length;
 }
 
+let refreshGeneration = 0;
+
 export async function refreshPrices(onProgress?: (done: number, total: number) => void) {
+  const generation = ++refreshGeneration;
   const refs = [
     ...state.owned.filter((item) => !item.custom).map((item) => item.card),
     ...state.wishlist.map((item) => item.card),
@@ -254,6 +261,7 @@ export async function refreshPrices(onProgress?: (done: number, total: number) =
     }
     onProgress?.(++done, todo.length);
   }
+  if (generation !== refreshGeneration) return { updated: 0, failed };
   let priceHistory = state.priceHistory;
   Object.values(fresh).forEach((card) => {
     priceHistory = pushPrices(priceHistory, card);
@@ -266,6 +274,7 @@ export async function refreshPrices(onProgress?: (done: number, total: number) =
     const next = fresh[`${item.card.game || POKEMON}:${item.card.id}`];
     return next ? { ...item, card: next, game: next.game } : item;
   });
+  if (generation !== refreshGeneration) return { updated: 0, failed };
   commit({
     owned,
     wishlist,
