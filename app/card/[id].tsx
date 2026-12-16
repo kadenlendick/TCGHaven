@@ -7,10 +7,12 @@ import { money, toUsd } from "../../lib/money";
 import { toggleWish, useStore } from "../../lib/storage";
 import { getCard } from "../../lib/tcgdex";
 import { openEbaySold, openTcgplayer } from "../../lib/links";
-import { color, radius, space } from "../../lib/theme";
+import { radius, space } from "../../lib/theme";
+import { usePalette } from "../../lib/theme-context";
 import type { Card as CardType } from "../../lib/types";
 
 export default function CardScreen() {
+  const color = usePalette();
   const params = useLocalSearchParams<{ id: string; photo?: string }>();
   const id = String(params.id);
   const photo = typeof params.photo === "string" ? params.photo : undefined;

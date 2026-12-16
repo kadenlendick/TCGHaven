@@ -4,10 +4,11 @@ import { ActivityIndicator } from "react-native";
 import { CardGrid } from "../../components/CardGrid";
 import { Button, Card, Empty, Field, Header, Screen, T } from "../../components/ui";
 import { parseQuery } from "../../lib/tcgdex";
-import { color } from "../../lib/theme";
+import { usePalette } from "../../lib/theme-context";
 import { useCardSearch } from "../../lib/useCardSearch";
 
 export default function SearchScreen() {
+  const color = usePalette();
   const [query, setQuery] = useState("");
   const { results, loading, error } = useCardSearch(query);
   const { name, number } = parseQuery(query);

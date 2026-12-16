@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg";
-import { color } from "../lib/theme";
+import { usePalette } from "../lib/theme-context";
 
 export function LineChart({ values, height = 140 }: { values: number[]; height?: number }) {
+  const color = usePalette();
   const [width, setWidth] = useState(0);
   const series = values.length === 1 ? [values[0], values[0]] : values;
   const min = Math.min(...series);

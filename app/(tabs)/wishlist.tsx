@@ -3,9 +3,11 @@ import { Pressable, View } from "react-native";
 import { Button, Card, CardImage, Empty, Header, IconButton, Row, Screen, T } from "../../components/ui";
 import { money, toUsd } from "../../lib/money";
 import { toggleWish, useStore } from "../../lib/storage";
-import { color, space } from "../../lib/theme";
+import { space } from "../../lib/theme";
+import { usePalette } from "../../lib/theme-context";
 
 export default function WishlistScreen() {
+  const color = usePalette();
   const wishlist = useStore((s) => s.wishlist);
   const total = wishlist.reduce((sum, item) => {
     const price = item.card.prices[0];

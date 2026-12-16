@@ -1,11 +1,13 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { Button, Card, Field, Row, Screen, T } from "../components/ui";
+import { Button, Card, Field, Row, Screen, Segmented, T } from "../components/ui";
 import { confirm, notify } from "../lib/dialog";
 import { canPickFiles, pickTextFile, saveTextFile } from "../lib/files";
 import { EUR_TO_USD } from "../lib/money";
 import { backupJson, DEFAULT_SETTINGS, exportCsv, resetAll, restoreJson, updateSettings, useStore } from "../lib/storage";
+import { useTheme } from "../lib/theme-context";
+import type { ThemePreference } from "../lib/types";
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -16,9 +18,25 @@ export default function SettingsScreen() {
   const settings = useStore((s) => s.settings);
   const [fee, setFee] = useState(String(settings.gradingFee));
   const [shipping, setShipping] = useState(String(settings.shippingPerCard));
+  const { preference, setPreference } = useTheme();
 
   return (
     <Screen edges={["bottom"]}>
+      <Card>
+        <T size="lg">Appearance</T>
+        <T size="sm" muted>
+          Follows your phone unless you pick one. The camera stays dark either way.
+        </T>
+        <Segmented
+          options={[
+            { value: "system", label: "System" },
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
+          ]}
+          value={preference}
+          onChange={(value) => setPreference(value as ThemePreference)}
+        />
+      </Card>
       <Card>
         <T size="lg">Back up your collection</T>
         <T size="sm" muted>

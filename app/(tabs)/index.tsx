@@ -6,10 +6,12 @@ import { LineChart } from "../../components/LineChart";
 import { Button, Card, CardImage, Change, Empty, Header, IconButton, Row, Screen, T } from "../../components/ui";
 import { ago, money, ownedValue, pct, priceFor, signedMoney, toUsd } from "../../lib/money";
 import { movers, refreshPrices, useStore } from "../../lib/storage";
-import { color, space } from "../../lib/theme";
+import { space } from "../../lib/theme";
+import { usePalette } from "../../lib/theme-context";
 import type { OwnedCard } from "../../lib/types";
 
 export default function PortfolioScreen() {
+  const color = usePalette();
   const owned = useStore((s) => s.owned);
   const history = useStore((s) => s.portfolioHistory);
   const lastRefresh = useStore((s) => s.lastRefresh);

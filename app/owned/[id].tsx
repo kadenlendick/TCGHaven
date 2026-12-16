@@ -11,7 +11,8 @@ import { openEbaySold } from "../../lib/links";
 import { money, ownedValue, pct, priceFor, signedMoney, toUsd, unitValue } from "../../lib/money";
 import { deletePhoto, usePhoto } from "../../lib/photos";
 import { cardHistory, removeOwned, updateOwned, useStore } from "../../lib/storage";
-import { CARD_RATIO, color, radius, space } from "../../lib/theme";
+import { CARD_RATIO, radius, space } from "../../lib/theme";
+import { usePalette } from "../../lib/theme-context";
 
 const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"].map((value) => ({ value, label: value }));
 const COMPANIES = ["PSA", "BGS", "CGC", "TAG"].map((value) => ({ value, label: value }));
@@ -22,6 +23,7 @@ function dollars(text: string) {
 }
 
 export default function OwnedScreen() {
+  const color = usePalette();
   const { id } = useLocalSearchParams<{ id: string }>();
   const owned = useStore((s) => s.owned.find((item) => item.id === id));
   const photo = usePhoto(owned?.photoUri);

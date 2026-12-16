@@ -4,13 +4,15 @@ import { Pressable, ScrollView, View } from "react-native";
 import { Button, Card, CardImage, Change, Empty, Field, Header, IconButton, Row, Screen, Segmented, T } from "../../components/ui";
 import { money, ownedValue, pct, priceFor } from "../../lib/money";
 import { useStore } from "../../lib/storage";
-import { color, radius, space } from "../../lib/theme";
+import { radius, space } from "../../lib/theme";
+import { usePalette } from "../../lib/theme-context";
 import type { OwnedCard } from "../../lib/types";
 
 const ALL = "__all";
 const GRADE = "__grade";
 
 export default function CollectionScreen() {
+  const color = usePalette();
   const owned = useStore((s) => s.owned);
   const [sort, setSort] = useState("value");
   const [query, setQuery] = useState("");
@@ -128,6 +130,7 @@ function isGradeCandidate(item: OwnedCard) {
 }
 
 function OwnedRow({ item, index, showBinder }: { item: OwnedCard; index: number; showBinder: boolean }) {
+  const color = usePalette();
   const value = ownedValue(item);
   const cost = item.cost * item.qty;
   const meta =
