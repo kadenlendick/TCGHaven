@@ -10,8 +10,8 @@ test("set total narrows a name search instead of keeping the newest print", () =
   const ranked = finalizeCandidates(
     scoreNameCandidates(
       [
-        { id: "sv3-223", name: "Charizard ex", number: "223", set: obsidian },
-        { id: "base1-4", name: "Charizard", number: "4", set: base },
+        { id: "sv3-223", game: "pokemon", name: "Charizard ex", number: "223", set: obsidian },
+        { id: "base1-4", game: "pokemon", name: "Charizard", number: "4", set: base },
       ],
       "Charizard",
       ["102"],
@@ -27,8 +27,8 @@ test("a number plus the printed total can be auto picked", () => {
   const ranked = finalizeCandidates(
     scoreNumberCandidates(
       [
-        { id: "base1-4", name: "Charizard", number: "4", set: base },
-        { id: "sv1-4", name: "Charmander", number: "4", set: { id: "sv1", name: "Scarlet", official: 198, total: 258 } },
+        { id: "base1-4", game: "pokemon", name: "Charizard", number: "4", set: base },
+        { id: "sv1-4", game: "pokemon", name: "Charmander", number: "4", set: { id: "sv1", name: "Scarlet", official: 198, total: 258 } },
       ],
       "102",
       "Charizard",
@@ -44,8 +44,8 @@ test("two close number hits stay unconfirmed so the user can pick", () => {
   const ranked = finalizeCandidates(
     scoreNumberCandidates(
       [
-        { id: "base1-4", name: "Charizard", number: "4", set: base },
-        { id: "base4-4", name: "Charizard", number: "4", set: other },
+        { id: "base1-4", game: "pokemon", name: "Charizard", number: "4", set: base },
+        { id: "base4-4", game: "pokemon", name: "Charizard", number: "4", set: other },
       ],
       "102",
       "Charizard",
@@ -57,7 +57,7 @@ test("two close number hits stay unconfirmed so the user can pick", () => {
 
 test("name-only matches are never treated as confirmed", () => {
   const ranked = finalizeCandidates(
-    scoreNameCandidates([{ id: "base1-4", name: "Charizard", number: "4", set: base }], "Charizard", []),
+    scoreNameCandidates([{ id: "base1-4", game: "pokemon", name: "Charizard", number: "4", set: base }], "Charizard", []),
   );
   assert.equal(ranked[0].confirmed, false);
 });

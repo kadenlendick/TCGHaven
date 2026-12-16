@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
-import { getCard } from "./tcgdex";
+import { catalogFor } from "./cards";
 import { ownedValue, toUsd } from "./money";
-import type { AppState, Card, OwnedCard, PortfolioPoint, PricePoint, Settings } from "./types";
+import type { AppState, Card, OwnedCard, PortfolioPoint, PricePoint, Settings, Wish } from "./types";
+import { POKEMON } from "./types";
 
 const KEY = "pullbook/state/v1";
 
@@ -44,10 +45,24 @@ function commit(patch: Partial<AppState>) {
   writeKey(KEY, JSON.stringify(state)).catch(() => {});
 }
 
+function stampCard(card: Card): Card {
+  return { ...card, game: card?.game || POKEMON };
+}
+
+function stampOwned(item: OwnedCard): OwnedCard {
+  const card = stampCard(item.card);
+  return { ...item, card, game: item.game || card.game || POKEMON };
+}
+
+function stampWish(item: Wish): Wish {
+  const card = stampCard(item.card);
+  return { ...item, card, game: item.game || card.game || POKEMON };
+}
+
 function hydrate(raw: unknown): AppState {
   const next = { ...empty(), ...(raw && typeof raw === "object" ? (raw as AppState) : {}) };
-  next.owned = Array.isArray(next.owned) ? next.owned.filter((item) => item && item.card && item.id) : [];
-  next.wishlist = Array.isArray(next.wishlist) ? next.wishlist.filter((item) => item && item.card) : [];
+  next.owned = Array.isArray(next.owned) ? next.owned.filter((item) => item && item.card && item.id).map(stampOwned) : [];
+  next.wishlist = Array.isArray(next.wishlist) ? next.wishlist.filter((item) => item && item.card).map(stampWish) : [];
   next.priceHistory = next.priceHistory && typeof next.priceHistory === "object" ? next.priceHistory : {};
   next.portfolioHistory = Array.isArray(next.portfolioHistory) ? next.portfolioHistory : [];
   next.settings = { ...DEFAULT_SETTINGS, ...(next.settings ?? {}) };
@@ -125,13 +140,44 @@ function newId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 
-export function addOwned(item: Omit<OwnedCard, "id" | "addedAt">) {
-  const owned = [{ ...item, id: newId(), addedAt: Date.now() }, ...state.owned];
+export type AddResult = { id: string; qty: number; merged: boolean };
+
+function sameStack(a: OwnedCard, b: Omit<OwnedCard, "id" | "addedAt">) {
+  if (a.custom || b.custom) return false;
+  if (a.card.id !== b.card.id) return false;
+  if (a.printing !== b.printing) return false;
+  if ((a.condition || "NM") !== (b.condition || "NM")) return false;
+  const ag = a.graded;
+  const bg = b.graded;
+  if (!ag && !bg) return true;
+  if (!ag || !bg) return false;
+  return ag.company === bg.company && ag.grade === bg.grade;
+}
+
+export function addOwned(item: Omit<OwnedCard, "id" | "addedAt">): AddResult {
+  const stamped = stampOwned({ ...item, id: "new", addedAt: 0 });
+  item = stamped;
+  const existing = state.owned.find((row) => sameStack(row, item));
+  if (existing) {
+    const qty = existing.qty + item.qty;
+    const cost =
+      item.cost > 0 ? (existing.cost * existing.qty + item.cost * item.qty) / qty : existing.cost;
+    const owned = state.owned.map((row) => (row.id === existing.id ? { ...row, qty, cost } : row));
+    commit({
+      owned,
+      priceHistory: pushPrices(state.priceHistory, item.card),
+      portfolioHistory: pushPortfolio(state.portfolioHistory, owned),
+    });
+    return { id: existing.id, qty, merged: true };
+  }
+  const id = newId();
+  const owned = [{ ...item, id, addedAt: Date.now() }, ...state.owned];
   commit({
     owned,
     priceHistory: pushPrices(state.priceHistory, item.card),
     portfolioHistory: pushPortfolio(state.portfolioHistory, owned),
   });
+  return { id, qty: item.qty, merged: false };
 }
 
 export function updateOwned(id: string, patch: Partial<OwnedCard>) {
@@ -145,11 +191,12 @@ export function removeOwned(id: string) {
 }
 
 export function toggleWish(card: Card) {
-  const exists = state.wishlist.some((item) => item.card.id === card.id);
+  const stamped = stampCard(card);
+  const exists = state.wishlist.some((item) => item.card.id === stamped.id && (item.game || POKEMON) === (stamped.game || POKEMON));
   commit({
     wishlist: exists
-      ? state.wishlist.filter((item) => item.card.id !== card.id)
-      : [{ card, addedAt: Date.now() }, ...state.wishlist],
+      ? state.wishlist.filter((item) => !(item.card.id === stamped.id && (item.game || POKEMON) === stamped.game))
+      : [{ card: stamped, game: stamped.game, addedAt: Date.now() }, ...state.wishlist],
   });
 }
 
@@ -183,34 +230,42 @@ export function restoreJson(text: string) {
 }
 
 export async function refreshPrices(onProgress?: (done: number, total: number) => void) {
-  const ids = Array.from(
-    new Set([
-      ...state.owned.filter((item) => !item.custom).map((item) => item.card.id),
-      ...state.wishlist.map((item) => item.card.id),
-    ]),
-  );
+  const refs = [
+    ...state.owned.filter((item) => !item.custom).map((item) => item.card),
+    ...state.wishlist.map((item) => item.card),
+  ];
+  const seen = new Set<string>();
+  const todo = refs.filter((card) => {
+    const key = `${card.game || POKEMON}:${card.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const fresh: Record<string, Card> = {};
   let failed = 0;
   let done = 0;
-  for (const id of ids) {
+  for (const card of todo) {
+    const key = `${card.game || POKEMON}:${card.id}`;
     try {
-      const card = await getCard(id, true);
-      if (card) fresh[id] = card;
+      const next = await catalogFor(card.game).getCard(card.id, true);
+      if (next) fresh[key] = next;
     } catch {
       failed++;
     }
-    onProgress?.(++done, ids.length);
+    onProgress?.(++done, todo.length);
   }
   let priceHistory = state.priceHistory;
   Object.values(fresh).forEach((card) => {
     priceHistory = pushPrices(priceHistory, card);
   });
-  const owned = state.owned.map((item) =>
-    !item.custom && fresh[item.card.id] ? { ...item, card: fresh[item.card.id] } : item,
-  );
-  const wishlist = state.wishlist.map((item) =>
-    fresh[item.card.id] ? { ...item, card: fresh[item.card.id] } : item,
-  );
+  const owned = state.owned.map((item) => {
+    const next = fresh[`${item.card.game || POKEMON}:${item.card.id}`];
+    return !item.custom && next ? { ...item, card: next, game: next.game } : item;
+  });
+  const wishlist = state.wishlist.map((item) => {
+    const next = fresh[`${item.card.game || POKEMON}:${item.card.id}`];
+    return next ? { ...item, card: next, game: next.game } : item;
+  });
   commit({
     owned,
     wishlist,

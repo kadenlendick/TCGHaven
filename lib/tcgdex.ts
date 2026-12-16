@@ -5,6 +5,7 @@ import {
   setIdOf,
 } from "./identify";
 import type { BriefCard, Candidate, Card, ParsedNumber, PriceQuote, SetInfo } from "./types";
+import { POKEMON } from "./types";
 
 const ROOT = "https://api.tcgdex.net/v2/en";
 const SETS_KEY = "pullbook/sets/v1";
@@ -103,6 +104,7 @@ function toCard(raw: any): Card {
   }
   return {
     id: String(raw.id),
+    game: POKEMON,
     name: String(raw.name),
     number: String(raw.localId),
     image: raw.image,
@@ -170,7 +172,7 @@ export function getSets() {
 }
 
 function toBrief(raw: any): BriefCard {
-  return { id: String(raw.id), name: String(raw.name), number: String(raw.localId), image: raw.image };
+  return { id: String(raw.id), game: POKEMON, name: String(raw.name), number: String(raw.localId), image: raw.image };
 }
 
 export async function searchCards(query: string) {

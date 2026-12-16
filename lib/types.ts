@@ -1,3 +1,8 @@
+// "pokemon" is the only catalog today. New games plug in through CardCatalog.
+export type GameId = "pokemon";
+
+export const POKEMON: GameId = "pokemon";
+
 export type Currency = "USD" | "EUR";
 
 export type PriceQuote = {
@@ -11,6 +16,7 @@ export type PriceQuote = {
 
 export type Card = {
   id: string;
+  game: GameId;
   name: string;
   number: string;
   image?: string;
@@ -38,6 +44,7 @@ export type GradeEstimate = {
 
 export type OwnedCard = {
   id: string;
+  game: GameId;
   card: Card;
   printing: string;
   condition: string;
@@ -56,6 +63,7 @@ export type OwnedCard = {
 };
 
 export type Wish = {
+  game: GameId;
   card: Card;
   addedAt: number;
 };
@@ -63,9 +71,12 @@ export type Wish = {
 export type PricePoint = { t: number; v: number };
 export type PortfolioPoint = { t: number; value: number; cost: number };
 
+export type ThemePreference = "system" | "light" | "dark";
+
 export type Settings = {
   gradingFee: number;
   shippingPerCard: number;
+  theme?: ThemePreference;
 };
 
 export type AppState = {
@@ -92,6 +103,7 @@ export type SetInfo = {
 
 export type BriefCard = {
   id: string;
+  game: GameId;
   name: string;
   number: string;
   image?: string;
